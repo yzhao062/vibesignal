@@ -47,8 +47,9 @@ def test_render_colors_blocked_and_done_distinctly():
          "state": "done", "color": [0, 90, 255], "ts": 1001.0},
     ]
     out = panel.render(rows, now=1002.0, color=True)
-    # Lock the amber-blocked / blue-done ANSI so a color regression is caught.
-    assert panel._ANSI["blocked"] == "\033[33m"
+    # Lock the red-blocked / blue-done ANSI so a color regression is caught.
+    assert panel._ANSI["blocked"] == "\033[31m"
+    assert panel._ANSI["error"] == "\033[35m"
     assert panel._ANSI["done"] == "\033[34m"
     assert panel._ANSI["blocked"] in out
     assert panel._ANSI["done"] in out

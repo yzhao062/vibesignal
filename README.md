@@ -15,7 +15,7 @@
 </div>
 
 > [!NOTE]
-> **The light is the point.** When Claude Code or Codex needs your reply, a USB light on your desk turns amber. When an agent finishes its turn, it turns blue. While an agent is working, green. A light on the desk is harder to miss than one more notification in the corner of a screen you are already ignoring.
+> **The light is the point.** When Claude Code or Codex needs your reply, a USB light on your desk turns red. When an agent finishes its turn, it turns blue. While an agent is working, green. A light on the desk is harder to miss than one more notification in the corner of a screen you are already ignoring.
 
 No light on your desk yet? The same signal renders on screen, so you can run VibeSignal today and add the hardware later. The always-on-top widget below stays calm grey while agents work, and turns red the moment a session blocks for your input.
 
@@ -143,13 +143,13 @@ Concurrent hooks stay honest two ways. The record-resolve-apply cycle holds a sh
 
 | State | Light | Set by (Claude Code hook) | Meaning |
 |-------|-------|---------------------------|---------|
-| `blocked` | Amber, solid | `Notification` (`permission_prompt`) | An agent needs you now |
+| `blocked` | Red, solid | `Notification` (`permission_prompt`) | An agent needs you now |
 | `done` | Blue, solid | `Stop`, `StopFailure`, `Notification` (`idle_prompt`) | An agent finished its turn; your move |
 | `working` | Green, solid | `UserPromptSubmit`, `PostToolUse` | An agent is busy, do not interrupt |
-| `error` | Red, solid | Manual only | A failure |
+| `error` | Violet, solid | Manual only | A failure |
 | `idle` | Off | TTL timeout, done-fade | Nothing needs you |
 
-Aggregate priority across active sessions: `blocked > error > done > working > idle`. If any one agent is waiting on you, the light is amber, so the signal you care about most is never hidden.
+Aggregate priority across active sessions: `blocked > error > done > working > idle`. If any one agent is waiting on you, the light is red, so the signal you care about most is never hidden.
 
 ## Three Renderers
 
@@ -159,7 +159,7 @@ Aggregate priority across active sessions: `blocked > error > done > working > i
 | 📋 **Watch panel** | `vibesignal watch` | Live multi-session TUI in a terminal pane |
 | 🪟 **Floating widget** | `vibesignal widget` | Always-on-top Tk window |
 
-All three read the same state store, so they stay in sync. The widget shows which session is blocked when several agents run at once. The USB light shows the highest-priority state across all sessions.
+By default, the panels poll once a second. Hook events update the USB light. The widget shows which session is blocked when several agents run at once. Across all sessions, the highest-priority state determines the USB color.
 
 The widget and watch panel include quota monitoring for Claude Code, Codex, Agy (Gemini), and Grok. Install and sign in to the agents you use. No separate scripts or status line are required. Grok refresh is available on macOS and Linux. Parentheses show time until reset. The @ suffix gives the age of the reading. The widget and live watch panel read local snapshots once a minute. About every five minutes they refresh Agy and Grok through their CLIs and query Claude Code with `/usage` and zero model turns. Claude usage is cached separately under `~/.vibesignal` so the status line can stay off. Codex readings come from recent session logs. Multiple panels share the refresh interval. `watch --once` only reads snapshots.
 
@@ -221,7 +221,7 @@ To wire it by hand instead, merge [`hooks/claude-settings.snippet.json`](hooks/c
 The `vibesignal` command reads the session id from the hook's stdin JSON, so one light tracks every concurrent session.
 
 > [!TIP]
-> `PostToolUse` returns the light to green after you approve a mid-task permission prompt, at the cost of one quick call per tool use. Drop it if you prefer zero per-tool overhead; the light then stays amber until the turn ends.
+> `PostToolUse` returns the light to green after you approve a mid-task permission prompt, at the cost of one quick call per tool use. Drop it if you prefer zero per-tool overhead; the light then stays red until the turn ends.
 
 ### Codex
 
@@ -232,6 +232,8 @@ vibesignal install-hooks --agent codex   # writes ~/.codex/hooks.json, absolute 
 ```
 
 Then trust the new hooks via `/hooks` in Codex and restart the session. `PermissionRequest` signals a blocked session. `SessionEnd` removes the closing session, including temporary samples that skip `Stop`.
+
+While Codex waits for a reply to a structured question, the widget and `watch` show red `blocked` until you answer the last question, cancel the turn, or start another turn. Codex Terminal clears unanswered questions at turn end. Desktop questions can stay red after the turn for up to eight hours. Skipping a question without a log event can leave the alert visible. They check local rollout logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`) for sessions registered by the hooks. Each process starts with the last 32 MiB of each log. Older questions can be missed on panel restart or on a fresh USB hook invocation. Ordinary chat text does not trigger this alert.
 
 To wire it by hand instead, merge [`hooks/codex-hooks.snippet.json`](hooks/codex-hooks.snippet.json) into `~/.codex/hooks.json` and trust via `/hooks`; the commands use `--quiet` because Codex hook types can parse stdout as JSON. If the hook shell cannot find `vibesignal`, use the absolute interpreter form, e.g. `C:/Users/<you>/miniforge3/envs/py312/python.exe -m vibesignal`. For older Codex (completion-only fallback), run [`hooks/codex-notify.py`](hooks/codex-notify.py) with the Python interpreter that has VibeSignal installed and point `~/.codex/config.toml` at it:
 
@@ -271,7 +273,7 @@ Both are on Amazon US and supported by `busylight-core`. Check the live price be
 <details>
 <summary><b>Why Solid Colors, Not Blinking</b></summary>
 
-Blinking a USB light needs a process that stays alive to drive the blink, which would mean a daemon. Solid colors persist in the light hardware after the process exits, so they fit the daemon-free design. Amber solid is still very visible.
+Blinking a USB light needs a process that stays alive to drive the blink, which would mean a daemon. Solid colors persist in the light hardware after the process exits, so they fit the daemon-free design. Red solid is still very visible.
 
 This assumes a light that holds its last state (Luxafor, blink(1), BlinkStick). Kuando-style lights that need a constant connection would require the daemon mode even for solid colors.
 
@@ -324,6 +326,7 @@ vibesignal/
 |-- vibesignal/
 |   |-- __init__.py
 |   |-- store.py        # per-session state files + TTL + atomic writes + last-color cache
+|   |-- codex_questions.py  # pending Codex questions from local logs
 |   |-- resolve.py      # aggregate + per-session resolution -> colors
 |   |-- light.py        # busylight wrapper, no-ops without a device
 |   |-- lock.py         # bounded cross-process lock for the event critical section

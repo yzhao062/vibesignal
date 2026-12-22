@@ -15,9 +15,9 @@ from . import quota, resolve
 _RESET = "\033[0m"
 _ANSI = {
     "working": "\033[32m",
-    "blocked": "\033[33m",
+    "blocked": "\033[31m",
     "done": "\033[34m",
-    "error": "\033[31m",
+    "error": "\033[35m",
     "idle": "\033[90m",
 }
 _GLYPH = {"working": ".", "blocked": "*", "done": "o", "error": "x", "idle": "-"}

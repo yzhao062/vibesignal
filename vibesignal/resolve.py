@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from . import store
+from . import codex_questions, store
 
 
 class State:
@@ -88,15 +88,7 @@ def aggregate(states: list[object]) -> str:
 
 def resolve_color(ttl: float = _LOAD_HORIZON_SECONDS,
                   now: float | None = None) -> tuple[str, list | None]:
-    if now is None:
-        now = time.time()
-    states = []
-    for d in store.load_active(ttl=ttl, now=now):
-        st = normalize(d.get("state", State.IDLE))
-        if _expired(st, d.get("ts", 0), now):
-            continue
-        states.append(st)
-    state = aggregate(states)
+    state = aggregate([row["state"] for row in resolve_per_session(ttl, now)])
     return state, COLORS[state]
 
 
@@ -105,11 +97,22 @@ def resolve_per_session(ttl: float = _LOAD_HORIZON_SECONDS,
     if now is None:
         now = time.time()
     rows = []
-    for d in store.load_active(ttl=ttl, now=now):
+    records = store.load_active(ttl=ttl, now=now)
+    pending = codex_questions.pending_since({
+        d["session"] for d in records
+        if d.get("agent") == "codex" and d.get("state") in (State.WORKING, State.DONE)
+        and isinstance(d.get("session"), str) and len(d["session"]) == 36
+    })
+    for d in records:
         st = normalize(d.get("state", State.IDLE))
         if st not in COLORS:
             st = State.IDLE
         ts = d.get("ts", 0)
+        session = d.get("session")
+        if (st in (State.WORKING, State.DONE) and d.get("agent") == "codex"
+                and isinstance(session, str) and session in pending
+                and not _expired(State.BLOCKED, pending[session], now)):
+            st, ts = State.BLOCKED, pending[session]
         if _expired(st, ts, now):
             continue
         rows.append({

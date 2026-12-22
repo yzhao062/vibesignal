@@ -9,7 +9,7 @@ Show, at a glance, which of several concurrent coding-agent sessions needs the u
 
 ## Non-Goals
 
-- Auto-detected red/error state: Claude Code has no clean "task failed" hook, so automatic error coloring is out (a noisy false signal is worse than none). `error` stays a manual, explicit state only.
+- Auto-detected violet/error state: Claude Code has no clean "task failed" hook, so automatic error coloring is out (a noisy false signal is worse than none). `error` stays a manual, explicit state only.
 - A background daemon for the light: the light is driven synchronously by hooks. The panel and the v3 widget are foreground viewers that only read the store; the widget autostarts on login and stays on top, but it never drives the light. No service drives the hardware.
 - The physical multi-LED strip: out of this round, but the architecture leaves a clean seam for it (see Future Work).
 
@@ -21,7 +21,7 @@ The design separates state from display. Hooks write per-session state to a file
 hooks (claude + codex)  -->  vibesignal event --agent X --state Y
         |
         v
-   store  ~/.vibesignal/sessions/*.json     # source of truth: per-session, agent-tagged
+   store  ~/.vibesignal/sessions/*.json     # per-session hook state
         |
         |- resolve_color()        -> one color  -->  single light (light.py)       [v1 path, recolored]
         |- resolve_per_session()  -> rows                                          [v2, shared primitive]
@@ -40,14 +40,14 @@ v1 mapped both `Notification` and `Stop` to one `needs_input` state. v2 split th
 | State | Color | Set by (Claude Code hook) | Meaning |
 |-------|-------|---------------------------|---------|
 | `working` | green | UserPromptSubmit, PostToolUse | running; leave alone |
-| `blocked` | amber | Notification (`permission_prompt`) | needs you now (permission / question) |
+| `blocked` | red | Notification (`permission_prompt`) | needs you now (permission / question) |
 | `done` | blue | Stop, StopFailure, Notification (`idle_prompt`) | finished the turn; your move |
-| `error` | red | (manual only) | failure; not auto-detected |
+| `error` | violet | (manual only) | failure; not auto-detected |
 | `idle` | grey / off | TTL timeout | nothing pending |
 
 The `Notification` hook fires for more than one situation, so v3 splits it by matcher: a `permission_prompt` is `blocked` (act now), while an `idle_prompt` (the turn ended and is waiting on you) is `done`. A flat `Notification` to `blocked` produced false "blocked" on idle prompts, which is why the matcher split matters. `StopFailure` (a turn that ends on an API error) also maps to `done`: the turn is over, so the session is no longer working.
 
-Single-light aggregate priority (highest wins across active sessions): `blocked > error > done > working > idle`. If any session is blocked, the one light is amber, so the most urgent signal is never hidden.
+Single-light aggregate priority (highest wins across active sessions): `blocked > error > done > working > idle`. If any session is blocked, the one light is red, so the most urgent signal is never hidden.
 
 ### Per-State Lifetime
 
@@ -60,6 +60,7 @@ Backward compatibility: `needs_input` is kept as an accepted alias for `blocked`
 ## Components
 
 - `store.py`: Each session file includes a project_id derived from the normalized working directory when available. Only the digest and project label are stored.
+- `codex_questions.py` reads local Codex logs. Pending questions override working until answered, cancelled, or the turn ends. Desktop questions can also override done until the next turn or the blocked timeout.
 - `resolve.py`: `BLOCKED` and `DONE` states and their colors; `needs_input` maps to `blocked`; aggregate priority; `resolve_per_session(ttl)` returns rows `{agent, project, project_id, session, state, color, ts}`, sorted blocked-first; renderers compute display age from `ts`. v3 adds the per-state lifetime (`_STATE_TTL_SECONDS`, `_expired`): `working` 10 min, `done` 90 s, `blocked` and `error` an 8 h backstop, applied by both `resolve_color()` and `resolve_per_session()`.
 - `panel.py`: `render(rows, now) -> str` formats rows into a colored table (testable without a terminal); `watch()` reads the store, calls `render`, reprints about once a second, and exits cleanly on Ctrl-C.
 - `widget.py` (v3, new): an always-on-top Tkinter window (standard library only) that renders `resolve_per_session()` as a small floating panel, blocked first. Working rows with matching directory IDs, project names and agents fold into one clickable row. Older records stay separate until their next event. Borderless, drag by the header, right-click to quit, pinned bottom-left of the work area.

@@ -135,7 +135,7 @@ def test_blocked_persists_past_store_ttl(tmp_path, monkeypatch):
     later = 1000.0 + store.DEFAULT_TTL_SECONDS + 60  # ~11 min, well past the store TTL
     rows = resolve_per_session(now=later)
     assert [r["state"] for r in rows] == ["blocked"]
-    # The single light also stays amber, not off.
+    # The single light also stays red.
     assert resolve_color(now=later) == ("blocked", [220, 38, 38])
 
 
