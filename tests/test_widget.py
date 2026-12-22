@@ -377,25 +377,32 @@ def test_widget_fold_click_and_quota_colors(monkeypatch):
     except tk.TclError as exc:
         pytest.skip(str(exc))
     try:
-        w.root.update_idletasks()
+        w.root.update()
         assert w._count.cget("text") == "2"
         assert w._cells[1].cget("text") == "▸ p ×2"
         amounts = w._cells[-1].grid_slaves(row=1, column=1)[0]
         colors = {c.cget("text"): str(c.cget("fg")) for c in amounts.winfo_children()}
         assert colors["19%"] == widget._QUOTA_COLORS["low"]
         assert colors["4%"] == widget._QUOTA_COLORS["critical"]
+
+        def press(cell, sequence="<Button-1>"):
+            assert cell.winfo_ismapped()
+            cell.event_generate(sequence, x=cell.winfo_width() // 2,
+                                y=cell.winfo_height() // 2, when="tail")
+            w.root.update()
+
         if sys.platform == "darwin":
             menus = []
             monkeypatch.setattr(tk.Menu, "tk_popup", lambda *args: menus.append(True))
-            w._cells[1].event_generate("<Control-Button-1>")
+            press(w._cells[1], "<Control-Button-1>")
             assert menus and not w._expanded
-        w._cells[1].event_generate("<Button-1>")
+        press(w._cells[1])
         w.root.event_generate("<B1-Motion>", x=1, y=1)
         assert not w._dragged
-        w.root.update_idletasks()
+        w.root.update()
         assert "abc123" in w._cells[1].cget("text")
         assert "def456" in w._cells[6].cget("text")
-        w._cells[6].event_generate("<Button-1>")
+        press(w._cells[6])
         assert w._cells[1].cget("text") == "▸ p ×2"
     finally:
         w.root.destroy()
