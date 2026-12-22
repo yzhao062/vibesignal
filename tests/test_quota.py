@@ -62,3 +62,12 @@ def test_live_refresh_shared_across_panels(tmp_path, monkeypatch):
     monkeypatch.setattr(quota.time, "time", lambda: then + 300)
     meter._refresh()
     assert len(calls) == 6
+
+
+def test_warning_boundaries_and_reset():
+    text = "cc 7d20% | gpt 7d5% | agy 5h0% (reset) 7d4% | gk 7d0%"
+    parts = list(quota.warning_parts(text))
+    assert "".join(part for part, _ in parts) == text
+    assert [(p, level) for p, level in parts if level] == [
+        ("5%", "low"), ("4%", "critical"), ("0%", "critical")]
+    assert list(quota.warning_parts("7d100%")) == [("7d100%", None)]

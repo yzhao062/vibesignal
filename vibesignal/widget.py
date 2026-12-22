@@ -1,7 +1,7 @@
 """Always-on-top floating panel (Tkinter, standard library) over the store.
 
-A small borderless window that stays on top and shows one row per active
-session, blocked first, refreshed about once a second. It is the desktop-GUI
+A small borderless window that stays on top and shows active sessions grouped by project and agent,
+blocked first, refreshed about once a second. It is the desktop-GUI
 sibling of panel.py (the terminal table) and the future physical light: all
 three read the same store through resolve_per_session(), so this adds a
 renderer without touching the hook layer.
@@ -87,6 +87,35 @@ def glyph(state: str) -> str:
     return "○" if state == "idle" else "●"
 
 
+_QUOTA_COLORS = {"low": "#b45309", "critical": "#c51b24"}
+
+
+def session_rows(rows, expanded):
+    """Group only working sessions whose directory identity is known."""
+    groups = {}
+    ordered = []
+    for row in rows:
+        project_id = row.get("project_id")
+        if row["state"] != "working" or not project_id:
+            ordered.append((None, [row]))
+            continue
+        key = (str(project_id), str(row["project"]), str(row["agent"]))
+        if key not in groups:
+            groups[key] = []
+            ordered.append((key, groups[key]))
+        groups[key].append(row)
+
+    expanded.intersection_update(k for k, group in groups.items() if len(group) > 1)
+    for key, group in ordered:
+        if len(group) == 1:
+            yield group[0], None, 1
+        elif key in expanded:
+            for member in group:
+                yield member, key, len(group)
+        else:
+            yield max(group, key=lambda r: r["ts"]), key, len(group)
+
+
 def row_fields(row: dict, now: float):
     """Pure helper: (glyph, project, agent, state, age) display strings."""
     state = row.get("state", "idle")
@@ -157,21 +186,19 @@ class Widget:
         self.body.grid_columnconfigure(3, minsize=54)             # state
         self.body.grid_columnconfigure(4, minsize=40)             # age
 
-        for w in (self.root, self.card, self.header, self._agg_dot, self._title, self._count):
+        for w in (self.header, self._agg_dot, self._title, self._count):
             w.bind("<Button-1>", self._start_drag)
             w.bind("<B1-Motion>", self._on_drag)
-            w.bind("<Button-3>", self._menu)
-            if sys.platform == "darwin":
-                # Some macOS Tk builds report the right mouse button as Button-2,
-                # and Control-click is the historical single-button right-click.
-                # Binding both keeps the Quit menu reachable on every Mac setup.
-                w.bind("<Button-2>", self._menu)
-                w.bind("<Control-Button-1>", self._menu)
+        self.root.bind("<Button-3>", self._menu)
+        if sys.platform == "darwin":
+            self.root.bind("<Button-2>", self._menu)
+            self.root.bind("<Control-Button-1>", self._menu)
 
         self._cells: list[tk.Widget] = []
         self._drag = (0, 0)
         self._meter = quota.Quota()
-        self._quota_rows = 0
+        self._expanded = set()
+        self._layout = None
         self._dragged = False
         self._tick()
         self.root.after(60, self._reposition)
@@ -348,7 +375,17 @@ class Widget:
             return False
 
     def _tick(self):
-        rows = resolve.resolve_per_session()
+        self._render(resolve.resolve_per_session())
+        self._keep_on_top()
+        self.root.after(self.interval_ms, self._tick)
+
+    def _toggle(self, event, key, rows):
+        if sys.platform == "darwin" and event.state & 0x4:
+            return
+        self._expanded.symmetric_difference_update({key})
+        self._render(rows)
+
+    def _render(self, rows):
         agg = resolve.aggregate([row["state"] for row in rows])
         now = time.time()
 
@@ -373,14 +410,20 @@ class Widget:
             w.destroy()
         self._cells = []
 
+        visible = list(session_rows(rows, self._expanded))
         if not rows:
             lbl = tk.Label(self.body, text="no active sessions", bg=wash, fg=_DIM,
                            font=self._f_dim, anchor="w")
             lbl.grid(row=0, column=1, columnspan=4, sticky="w", pady=2)
             self._cells.append(lbl)
         else:
-            for i, r in enumerate(rows):
+            for i, (r, group, count) in enumerate(visible):
                 _g, project, agent, state, age = row_fields(r, now)
+                if group:
+                    if group in self._expanded:
+                        project = f"▾ {project} · {str(r['session'])[-6:]}"
+                    else:
+                        project = f"▸ {project} ×{count}"
                 color = HEX.get(state, _FG)
                 name_color = agent_color(str(r.get("agent") or ""))
                 bar = tk.Frame(self.body, bg=color)
@@ -392,17 +435,21 @@ class Widget:
                     tk.Label(self.body, text=state, bg=wash, fg=color, font=self._f_dim, anchor="w"),
                     tk.Label(self.body, text=age, bg=wash, fg=_DIMMER, font=self._f_dim, anchor="e"),
                 ]
-                cells[1].grid(row=i, column=1, sticky="w", pady=1)
-                cells[2].grid(row=i, column=2, sticky="w", padx=(8, 0), pady=1)
-                cells[3].grid(row=i, column=3, sticky="w", padx=(8, 0), pady=1)
-                cells[4].grid(row=i, column=4, sticky="e", padx=(8, 0), pady=1)
+                cells[1].grid(row=i, column=1, sticky="ew", pady=1)
+                cells[2].grid(row=i, column=2, sticky="ew", padx=(8, 0), pady=1)
+                cells[3].grid(row=i, column=3, sticky="ew", padx=(8, 0), pady=1)
+                cells[4].grid(row=i, column=4, sticky="ew", padx=(8, 0), pady=1)
+                if group:
+                    for cell in cells:
+                        cell.configure(cursor="hand2")
+                        cell.bind("<Button-1>", lambda event, k=group: self._toggle(event, k, rows))
                 self._cells.extend(cells)
 
         reading = self._meter.poll()
         segments = reading.split(" | ") if reading else []
         if segments:
             footer = tk.Frame(self.body, bg=wash)
-            footer.grid(row=max(1, len(rows)), column=1, columnspan=4,
+            footer.grid(row=max(1, len(visible)), column=1, columnspan=4,
                         sticky="ew", pady=(6, 0))
             self._cells.append(footer)
             footer.grid_columnconfigure(1, weight=1)
@@ -412,17 +459,18 @@ class Widget:
                 values, sep, age = details.partition(" @")
                 tk.Label(footer, text=agent, font=self._f_agent, bg=wash,
                          fg=agent_color(agent)).grid(row=i, column=0, sticky="w")
-                tk.Label(footer, text=values, font=self._f_quota, bg=wash,
-                         fg=_FG).grid(row=i, column=1, sticky="w", padx=8)
+                amounts = tk.Frame(footer, bg=wash)
+                amounts.grid(row=i, column=1, sticky="w", padx=8)
+                for part, severity in quota.warning_parts(values):
+                    tk.Label(amounts, text=part, bg=wash, fg=_QUOTA_COLORS.get(severity, _FG),
+                             font=self._f_agent if severity else self._f_quota,
+                             padx=0, borderwidth=0).pack(side="left")
                 tk.Label(footer, text=sep.strip() + age, font=self._f_dim, bg=wash,
                          fg=_DIM).grid(row=i, column=2, sticky="e")
-        height = len(segments)
-        if height != self._quota_rows and not self._dragged:
+        layout = (len(visible), len(segments))
+        if layout != self._layout and not self._dragged:
             self._reposition()
-        self._quota_rows = height
-
-        self._keep_on_top()
-        self.root.after(self.interval_ms, self._tick)
+        self._layout = layout
 
     def run(self):
         self.root.mainloop()

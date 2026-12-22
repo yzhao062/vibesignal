@@ -115,6 +115,7 @@ def resolve_per_session(ttl: float = _LOAD_HORIZON_SECONDS,
         rows.append({
             "agent": d.get("agent", "?"),
             "project": d.get("project") or "?",
+            "project_id": d.get("project_id"),
             "session": d.get("session", "?"),
             "state": st,
             "color": COLORS[st],

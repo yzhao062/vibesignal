@@ -163,6 +163,10 @@ All three read the same state store, so they stay in sync. The widget shows whic
 
 The widget and watch panel include quota monitoring for Claude Code, Codex, Agy (Gemini), and Grok. Install and sign in to the agents you use. No separate scripts or status line are required. Grok refresh is available on macOS and Linux. Parentheses show time until reset. The @ suffix gives the age of the reading. The widget and live watch panel read local snapshots once a minute. About every five minutes they refresh Agy and Grok through their CLIs and query Claude Code with `/usage` and zero model turns. Claude usage is cached separately under `~/.vibesignal` so the status line can stay off. Codex readings come from recent session logs. Multiple panels share the refresh interval. `watch --once` only reads snapshots.
 
+Remaining percentages below 20% appear in orange and those below 5% in red. A window marked `(reset)` loses its warning while waiting for a new reading. Warnings do not change the USB light.
+
+The widget folds working sessions from the same directory and agent into one row. Click a row marked ▸ to see short session IDs and activity times. A second click collapses the group. Each folded row shows the latest event, and the header counts all sessions. Blocked, error and done rows stay visible. The terminal panel lists every session.
+
 ### Watch Panel
 
 ```bash

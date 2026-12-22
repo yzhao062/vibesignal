@@ -55,6 +55,12 @@ def render(rows: list[dict], now: float, color: bool = True) -> str:
     return "\n".join(lines)
 
 
+def quota_line(text: str) -> str:
+    colors = {"low": "\033[38;5;208m", "critical": "\033[31m"}
+    return "".join(f"{colors[level]}{part}{_RESET}" if level else part
+                   for part, level in quota.warning_parts(text))
+
+
 def watch(interval: float = 1.0, once: bool = False) -> int:
     meter = quota.Quota()
     try:
@@ -65,6 +71,8 @@ def watch(interval: float = 1.0, once: bool = False) -> int:
             sys.stdout.write(render(rows, now) + "\n")
             footer = quota.read() if once else meter.poll()
             if footer:
+                if sys.stdout.isatty():
+                    footer = quota_line(footer)
                 sys.stdout.write("\n" + footer + "\n")
             sys.stdout.flush()
             if once:

@@ -89,7 +89,7 @@ def cmd_event(args) -> int:
         cwd = str(hook.get("cwd") or os.getcwd())
         project = args.project or os.path.basename(cwd.rstrip("/\\")) or None
         with lock.file_lock(store.lock_path()):
-            store.record(agent=args.agent, session=session, state=args.state, project=project)
+            store.record(agent=args.agent, session=session, state=args.state, project=project, cwd=cwd)
             state, color = _apply_light()
         # --quiet keeps stdout empty for hosts that parse hook stdout as JSON
         # (Codex rejects a plain status line from a PostToolUse hook).

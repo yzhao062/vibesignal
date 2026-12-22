@@ -55,3 +55,16 @@ def test_render_colors_blocked_and_done_distinctly():
     # The blocked row is painted and ordered before the done row.
     assert out.index("aegis") < out.index("iet")
     assert out.index(panel._ANSI["blocked"]) < out.index(panel._ANSI["done"])
+
+
+def test_watch_quota_tty_and_pipe(monkeypatch, capsys):
+    monkeypatch.setattr(panel.resolve, "resolve_per_session", lambda: [])
+    monkeypatch.setattr(panel.quota, "read", lambda: "cc 7d19% | gpt 7d4%")
+    for tty in (True, False):
+        monkeypatch.setattr(panel.sys.stdout, "isatty", lambda: tty)
+        assert panel.watch(once=True) == 0
+        footer = capsys.readouterr().out.splitlines()[-1]
+        if tty:
+            assert "\x1b[38;5;208m19%" in footer and "\x1b[31m4%" in footer
+        else:
+            assert footer == "cc 7d19% | gpt 7d4%"

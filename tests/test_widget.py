@@ -85,7 +85,9 @@ def test_widget_constructs_and_renders_one_tick(monkeypatch):
         # project, agent, and state as separate labels. The accent-bar Frame has
         # no "text" option, so filter on widgets that carry one.
         texts = [c.cget("text") for c in w._cells if "text" in c.keys()]
-        labels = {c.cget("text"): c for c in w._cells[-1].winfo_children() if "text" in c.keys()}
+        children = w._cells[-1].winfo_children()
+        items = children + [item for child in children for item in child.winfo_children()]
+        labels = {c.cget("text"): c for c in items if "text" in c.keys()}
         assert {"cc", "7d31% (1d)", "gpt", "7d45%", "@now"} <= labels.keys()
         assert labels["cc"].cget("fg") != labels["gpt"].cget("fg")
         session = next(c for c in w._cells if "text" in c.keys() and c.cget("text") == "claude")
@@ -338,3 +340,62 @@ def test_windows_pin_topmost_raises_above_competing_topmost():
 def test_session_and_quota_colors_match():
     for name, key in [("Claude", "cc"), ("codex", "gpt"), ("Antigravity", "agy"), ("Grok", "gk")]:
         assert widget.agent_color(name) == widget.agent_color(key) != widget.agent_color("unknown")
+
+
+def test_group_only_same_directory_and_agent(tmp_path, monkeypatch):
+    from vibesignal import resolve, store
+    monkeypatch.setenv("VIBECODING_SIGNAL_DIR", str(tmp_path))
+    for n, (agent, directory, state) in enumerate([
+        ("codex", "a/p", "working"), ("codex", "b/p", "working"),
+        ("codex", "a/p/", "working"), ("claude", "a/p", "working"),
+        ("codex", "a/p", "blocked"), ("codex", "a/p", "blocked"),
+        ("codex", "a/p", "done"), ("codex", "a/p", "error"),
+        ("codex", None, "working")
+    ]):
+        store.record(agent, str(n), state, project="p", now=n, cwd=directory)
+    rows = resolve.resolve_per_session(now=10)
+    expanded = set()
+    folded = list(widget.session_rows(rows, expanded))
+    assert len(folded) == 8
+    assert [r["state"] for r, _, _ in folded[:4]] == ["blocked", "blocked", "error", "done"]
+    assert folded[4][0]["session"] == "2" and folded[4][2] == 2
+    expanded.add(folded[4][1])
+    assert len(list(widget.session_rows(rows, expanded))) == 9
+    rows[4]["state"] = "blocked"
+    assert len(list(widget.session_rows(rows, expanded))) == 9
+    assert not expanded
+
+
+def test_widget_fold_click_and_quota_colors(monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    row = dict(agent="codex", project="p", project_id="d", state="working", ts=1)
+    rows = [dict(row, session=s) for s in ["abc123", "def456"]]
+    monkeypatch.setattr(widget.resolve, "resolve_per_session", lambda: rows)
+    monkeypatch.setattr(widget.quota.Quota, "poll", lambda self: "agy 5h19% (2h) 7d4% (1d) @now")
+    try:
+        w = widget.Widget(interval_ms=10000)
+    except tk.TclError as exc:
+        pytest.skip(str(exc))
+    try:
+        w.root.update_idletasks()
+        assert w._count.cget("text") == "2"
+        assert w._cells[1].cget("text") == "▸ p ×2"
+        amounts = w._cells[-1].grid_slaves(row=1, column=1)[0]
+        colors = {c.cget("text"): str(c.cget("fg")) for c in amounts.winfo_children()}
+        assert colors["19%"] == widget._QUOTA_COLORS["low"]
+        assert colors["4%"] == widget._QUOTA_COLORS["critical"]
+        if sys.platform == "darwin":
+            menus = []
+            monkeypatch.setattr(tk.Menu, "tk_popup", lambda *args: menus.append(True))
+            w._cells[1].event_generate("<Control-Button-1>")
+            assert menus and not w._expanded
+        w._cells[1].event_generate("<Button-1>")
+        w.root.event_generate("<B1-Motion>", x=1, y=1)
+        assert not w._dragged
+        w.root.update_idletasks()
+        assert "abc123" in w._cells[1].cget("text")
+        assert "def456" in w._cells[6].cget("text")
+        w._cells[6].event_generate("<Button-1>")
+        assert w._cells[1].cget("text") == "▸ p ×2"
+    finally:
+        w.root.destroy()

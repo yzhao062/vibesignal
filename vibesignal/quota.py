@@ -17,6 +17,20 @@ from . import lock, store
 REFRESH_SECONDS = 300
 
 
+def warning_parts(text: str):
+    """Yield text and severity for each low window, ignoring expired readings."""
+    start = 0
+    for match in re.finditer(r"(?:[0-9]+[mhdw]|mo|primary|secondary)([0-9]+)%", text):
+        left = int(match[1])
+        if left >= 20 or text.startswith(" (reset)", match.end()):
+            continue
+        yield text[start:match.start(1)], None
+        yield text[match.start(1):match.end()], "critical" if left < 5 else "low"
+        start = match.end()
+    if start < len(text):
+        yield text[start:], None
+
+
 def compact(row: str) -> str:
     windows = re.findall(
         r"([0-9]+[mhdw]|mo|primary|secondary) (\d+%) left(?: \(([^)]+)\))?", row

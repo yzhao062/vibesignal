@@ -285,3 +285,16 @@ def test_install_autostart_no_launch_passes_launch_now_false(capsys, monkeypatch
     out = capsys.readouterr().out
     assert "next login" in out
     assert "starts now" not in out
+
+
+def test_event_records_directory_identity(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    monkeypatch.setenv("VIBECODING_SIGNAL_DIR", str(tmp_path))
+    monkeypatch.setattr(cli, "_apply_light", lambda: ("working", None))
+    args = SimpleNamespace(agent="codex", session=None, project=None, state="working", quiet=True)
+    for sid in ("first", "second"):
+        monkeypatch.setattr(cli, "_read_hook_stdin", lambda: {"session_id": sid, "cwd": str(tmp_path)})
+        assert cli.cmd_event(args) == 0
+    rows = store.load_active()
+    assert len(rows) == 2 and rows[0]["project_id"] == rows[1]["project_id"]
+    assert rows[0]["project_id"]
