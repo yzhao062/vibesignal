@@ -171,3 +171,9 @@ def test_done_visible_at_exact_ttl_boundary(tmp_path, monkeypatch):
     at_boundary = resolve_per_session(ttl=600, now=1000.0 + DONE_TTL_SECONDS)
     assert [r["state"] for r in at_boundary] == ["done"]
     assert resolve_per_session(ttl=600, now=1000.0 + DONE_TTL_SECONDS + 1) == []
+
+
+def test_working_last_event_boundary(monkeypatch):
+    monkeypatch.setattr(store, "load_active", lambda **kwargs: [{"state": "working", "ts": 1000}])
+    assert resolve_per_session(now=1600)[0]["state"] == "working"
+    assert resolve_per_session(now=1601) == []

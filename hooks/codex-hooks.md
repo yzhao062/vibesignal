@@ -84,13 +84,11 @@ builds or for environments where the hooks system is disabled.
 
 ## SessionEnd
 
-Codex has no `SessionEnd` hook event (verified against the official Codex hooks
-docs), so `install-hooks --agent codex` does NOT wire one. Unlike the Claude side,
-a closed Codex session has no session-close hook to clear it at once; it ages out
-by its per-state lifetime instead -- `done` through the 90s fade, `working` after
-the 10-minute TTL, `blocked` or `error` at the 8h backstop. Add a Codex `end` hook
-only if a later Codex version gains a session-close event.
+Codex 0.179.0 sends `SessionEnd` when a session closes. A temporary
+`thread/sample` can send `UserPromptSubmit` and then `SessionEnd` without
+`Stop`. The installer wires `vibesignal end --agent codex --quiet` to remove
+only the closing session by ID. If the event never arrives, the existing
+state lifetime still applies.
 
-This keeps the Claude Code and Codex paths on one light and one state store, which
-satisfies the cross-agent requirement: the function works under role reversal or
-when only one agent is present.
+For an existing installation, run `vibesignal install-hooks --agent codex`
+again and trust the new hook in Codex.

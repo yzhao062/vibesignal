@@ -19,13 +19,18 @@ def test_render_lists_sessions_blocked_first():
     assert out.index("aegis") < out.index("random")
 
 
-def test_render_age_only_for_non_working():
+def test_render_last_event_age():
     rows = [
         {"agent": "claude", "project": "p", "session": "s",
          "state": "blocked", "color": [255, 170, 0], "ts": 1000.0},
     ]
     out = panel.render(rows, now=1072.0, color=False)
     assert "1m12s" in out
+    rows[0]["state"] = "working"
+    out = panel.render(rows, now=1072.0, color=False)
+    assert out.splitlines()[0].endswith("LAST")
+    assert out.endswith("1m12s")
+    assert panel.render(rows, now=999, color=False).endswith(" 0s")
 
 
 def test_fmt_age():

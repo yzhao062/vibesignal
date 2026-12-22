@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from vibesignal import __main__ as cli
 from vibesignal import store
 
@@ -139,26 +141,27 @@ def test_watch_once_renders_active_session(tmp_path):
     assert proc.stdout.index("aegis") < proc.stdout.index("random")
 
 
-def test_end_clears_only_the_ending_session(tmp_path):
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+def test_end_clears_only_the_ending_session(tmp_path, agent):
     env = _child_env(tmp_path)
     for sid, state in (("s1", "blocked"), ("s2", "working")):
         subprocess.run(
-            [sys.executable, "-m", "vibesignal", "event", "--agent", "claude",
+            [sys.executable, "-m", "vibesignal", "event", "--agent", agent,
              "--state", state, "--session", sid],
             input="{}", capture_output=True, text=True, timeout=10, env=env,
         )
     # SessionEnd for s1: the session id comes from the hook stdin, not an arg.
     proc = subprocess.run(
-        [sys.executable, "-m", "vibesignal", "end", "--agent", "claude"],
-        input='{"session_id":"s1"}', capture_output=True, text=True, timeout=10, env=env,
+        [sys.executable, "-m", "vibesignal", "end", "--agent", agent],
+        input='{"hook_event_name":"SessionEnd","session_id":"s1","transcript_path":null}', capture_output=True, text=True, timeout=10, env=env,
     )
     assert proc.returncode == 0
     status = subprocess.run(
         [sys.executable, "-m", "vibesignal", "status"],
         capture_output=True, text=True, timeout=10, env=env,
     )
-    assert "claude/s2" in status.stdout      # the other session stays
-    assert "claude/s1" not in status.stdout  # the ended one is cleared
+    assert f"{agent}/s2" in status.stdout      # the other session stays
+    assert f"{agent}/s1" not in status.stdout  # the ended one is cleared
 
 
 def test_end_quiet_suppresses_normal_stdout(tmp_path):

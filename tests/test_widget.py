@@ -5,6 +5,11 @@ import pytest
 from vibesignal import widget
 
 
+@pytest.fixture(autouse=True)
+def no_live_quota(monkeypatch):
+    monkeypatch.setattr(widget.quota.Quota, "poll", lambda self: "")
+
+
 def test_font_family_per_platform(monkeypatch):
     # Locks the Windows return value so a future helper edit cannot silently
     # swap Segoe UI for a generic family and degrade the widget's look there.
@@ -38,10 +43,11 @@ def test_row_fields_blocked():
     assert age == "1m12s"
 
 
-def test_row_fields_working_hides_age():
+def test_row_fields_working_last_event():
     row = {"project": "random", "agent": "codex", "state": "working", "ts": 1000.0}
     _g, _project, _agent, _state, age = widget.row_fields(row, now=1072.0)
-    assert age == "—"  # em dash, not an age
+    assert age == "last 1m12s"
+    assert widget.row_fields(row, now=999)[-1] == "last 0s"
 
 
 def test_row_fields_truncates_long_project():
@@ -60,8 +66,14 @@ def test_widget_constructs_and_renders_one_tick(monkeypatch):
     from vibesignal import resolve
     row = {"agent": "claude", "project": "random", "session": "s1",
            "state": "blocked", "color": [220, 38, 38], "ts": 1000.0}
-    monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [row])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("blocked", [220, 38, 38]))
+    from unittest.mock import Mock
+    from vibesignal import store
+    load = Mock(return_value=[row, dict(row, state="working", session="s2", agent="codex"),
+                              dict(row, state="error", session="s3", ts=-30000)])
+    monkeypatch.setattr(store, "load_active", load)
+    monkeypatch.setattr(widget.time, "time", lambda: 1100.0)
+    footer = "cc 7d31% (1d) | gpt 7d45% @now"
+    monkeypatch.setattr(widget.quota.Quota, "poll", lambda self: footer)
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -73,6 +85,13 @@ def test_widget_constructs_and_renders_one_tick(monkeypatch):
         # project, agent, and state as separate labels. The accent-bar Frame has
         # no "text" option, so filter on widgets that carry one.
         texts = [c.cget("text") for c in w._cells if "text" in c.keys()]
+        labels = {c.cget("text"): c for c in w._cells[-1].winfo_children() if "text" in c.keys()}
+        assert {"cc", "7d31% (1d)", "gpt", "7d45%", "@now"} <= labels.keys()
+        assert labels["cc"].cget("fg") != labels["gpt"].cget("fg")
+        session = next(c for c in w._cells if "text" in c.keys() and c.cget("text") == "claude")
+        assert session.cget("fg") == labels["cc"].cget("fg")
+        load.assert_called_once()
+        assert "last 1m40s" in texts and "error" not in texts
         assert "random" in texts   # project
         assert "claude" in texts   # agent
         assert "blocked" in texts  # state
@@ -88,7 +107,6 @@ def test_keep_on_top_runs_each_tick(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     calls = {"n": 0}
     monkeypatch.setattr(widget.Widget, "_keep_on_top",
                         lambda self: calls.__setitem__("n", calls["n"] + 1))
@@ -108,7 +126,6 @@ def test_macos_float_level_silent_without_pyobjc(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -127,7 +144,6 @@ def test_keep_on_top_noop_on_linux(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -152,7 +168,6 @@ def test_keep_on_top_reasserts_topmost_on_windows(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -177,7 +192,6 @@ def test_keep_on_top_windows_falls_back_to_tk_when_pin_fails(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -201,7 +215,6 @@ def test_windows_pin_topmost_safe_off_windows(monkeypatch):
     tk = pytest.importorskip("tkinter")
     from vibesignal import resolve
     monkeypatch.setattr(resolve, "resolve_per_session", lambda *a, **k: [])
-    monkeypatch.setattr(resolve, "resolve_color", lambda *a, **k: ("idle", None))
     try:
         w = widget.Widget(interval_ms=10_000)
     except tk.TclError as exc:
@@ -320,3 +333,8 @@ def test_windows_pin_topmost_raises_above_competing_topmost():
         if comp is not None:
             comp.destroy()
         w.root.destroy()
+
+
+def test_session_and_quota_colors_match():
+    for name, key in [("Claude", "cc"), ("codex", "gpt"), ("Antigravity", "agy"), ("Grok", "gk")]:
+        assert widget.agent_color(name) == widget.agent_color(key) != widget.agent_color("unknown")

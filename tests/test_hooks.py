@@ -70,6 +70,7 @@ def test_codex_snippet_maps_turn_states():
     assert "working" in json.dumps(hooks["PostToolUse"])
     assert "blocked" in json.dumps(hooks["PermissionRequest"])
     assert "done" in json.dumps(hooks["Stop"])
+    assert _commands(hooks["SessionEnd"]) == ["vibesignal end --agent codex --quiet"]
 
 
 def test_codex_notify_fallback_uses_quiet_vibesignal():

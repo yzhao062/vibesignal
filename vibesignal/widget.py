@@ -21,8 +21,19 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import resolve
+from . import quota, resolve
 from .panel import _fmt_age
+
+
+_AGENT_COLORS = {"cc": "#a24519", "gpt": "#006c60", "agy": "#2259ae", "gk": "#7442a2"}
+
+
+_AGENT_KEYS = {"claude": "cc", "codex": "gpt", "antigravity": "agy", "gemini": "agy", "grok": "gk"}
+
+
+def agent_color(name: str) -> str:
+    key = name.casefold()
+    return _AGENT_COLORS.get(_AGENT_KEYS.get(key, key), _DIM)
 
 
 def _font_family() -> str:
@@ -79,7 +90,9 @@ def glyph(state: str) -> str:
 def row_fields(row: dict, now: float):
     """Pure helper: (glyph, project, agent, state, age) display strings."""
     state = row.get("state", "idle")
-    age = "—" if state == "working" else _fmt_age(now - row.get("ts", now))
+    age = _fmt_age(now - row.get("ts", now))
+    if state == "working":
+        age = f"last {age}"
     project = str(row.get("project") or "?")[:18]
     agent = str(row.get("agent") or "?")[:7]
     return glyph(state), project, agent, state, age
@@ -114,10 +127,14 @@ class Widget:
         self.card.pack(fill="both", expand=True, padx=1, pady=1)
 
         fam = _font_family()
-        self._f_title = tkfont.Font(family=fam, size=9, weight="bold")
-        self._f_proj = tkfont.Font(family=fam, size=9)
-        self._f_dim = tkfont.Font(family=fam, size=8)
-        self._f_dot = tkfont.Font(family=fam, size=10)
+        self._f_title = tkfont.Font(family=fam, size=12, weight="bold")
+        self._f_proj = tkfont.Font(family=fam, size=12)
+        self._f_dim = tkfont.Font(family=fam, size=11)
+        self._f_quota = tkfont.nametofont("TkFixedFont").copy()
+        self._f_quota.configure(size=12)
+        self._f_agent = self._f_quota.copy()
+        self._f_agent.configure(weight="bold")
+        self._f_dot = tkfont.Font(family=fam, size=13)
 
         self.header = tk.Frame(self.card, bg=_BG)
         self.header.pack(fill="x", padx=11, pady=(5, 4))
@@ -153,6 +170,9 @@ class Widget:
 
         self._cells: list[tk.Widget] = []
         self._drag = (0, 0)
+        self._meter = quota.Quota()
+        self._quota_rows = 0
+        self._dragged = False
         self._tick()
         self.root.after(60, self._reposition)
 
@@ -168,6 +188,7 @@ class Widget:
         self._drag = (event.x, event.y)
 
     def _on_drag(self, event):
+        self._dragged = True
         x = self.root.winfo_x() + (event.x - self._drag[0])
         y = self.root.winfo_y() + (event.y - self._drag[1])
         self.root.geometry(f"+{x}+{y}")
@@ -328,7 +349,7 @@ class Widget:
 
     def _tick(self):
         rows = resolve.resolve_per_session()
-        agg, _color = resolve.resolve_color()
+        agg = resolve.aggregate([row["state"] for row in rows])
         now = time.time()
 
         pal = _palette(agg)
@@ -361,12 +382,13 @@ class Widget:
             for i, r in enumerate(rows):
                 _g, project, agent, state, age = row_fields(r, now)
                 color = HEX.get(state, _FG)
+                name_color = agent_color(str(r.get("agent") or ""))
                 bar = tk.Frame(self.body, bg=color)
                 bar.grid(row=i, column=0, sticky="nsew", padx=(0, 9), pady=2)
                 cells = [
                     bar,
                     tk.Label(self.body, text=project, bg=wash, fg=_FG, font=self._f_proj, anchor="w"),
-                    tk.Label(self.body, text=agent, bg=wash, fg=_DIM, font=self._f_dim, anchor="w"),
+                    tk.Label(self.body, text=agent, bg=wash, fg=name_color, font=self._f_dim, anchor="w"),
                     tk.Label(self.body, text=state, bg=wash, fg=color, font=self._f_dim, anchor="w"),
                     tk.Label(self.body, text=age, bg=wash, fg=_DIMMER, font=self._f_dim, anchor="e"),
                 ]
@@ -375,6 +397,29 @@ class Widget:
                 cells[3].grid(row=i, column=3, sticky="w", padx=(8, 0), pady=1)
                 cells[4].grid(row=i, column=4, sticky="e", padx=(8, 0), pady=1)
                 self._cells.extend(cells)
+
+        reading = self._meter.poll()
+        segments = reading.split(" | ") if reading else []
+        if segments:
+            footer = tk.Frame(self.body, bg=wash)
+            footer.grid(row=max(1, len(rows)), column=1, columnspan=4,
+                        sticky="ew", pady=(6, 0))
+            self._cells.append(footer)
+            footer.grid_columnconfigure(1, weight=1)
+            tk.Frame(footer, height=1, bg=_RULE).grid(row=0, columnspan=3, sticky="ew", pady=(0, 4))
+            for i, segment in enumerate(segments, 1):
+                agent, _, details = segment.partition(" ")
+                values, sep, age = details.partition(" @")
+                tk.Label(footer, text=agent, font=self._f_agent, bg=wash,
+                         fg=agent_color(agent)).grid(row=i, column=0, sticky="w")
+                tk.Label(footer, text=values, font=self._f_quota, bg=wash,
+                         fg=_FG).grid(row=i, column=1, sticky="w", padx=8)
+                tk.Label(footer, text=sep.strip() + age, font=self._f_dim, bg=wash,
+                         fg=_DIM).grid(row=i, column=2, sticky="e")
+        height = len(segments)
+        if height != self._quota_rows and not self._dragged:
+            self._reposition()
+        self._quota_rows = height
 
         self._keep_on_top()
         self.root.after(self.interval_ms, self._tick)

@@ -66,18 +66,18 @@ Backward compatibility: `needs_input` is kept as an accepted alias for `blocked`
 - `__main__.py`: `watch`, `widget`, and `end` subcommands; `event --state` choices include `blocked` and `done` (with `needs_input` as an alias). `end` clears one session by id from hook stdin, and no-ops when no id is present so it cannot wipe the `default` bucket.
 - `light.py`: unchanged (still driven by the `resolve_color` color).
 - `hooks/claude-settings.snippet.json`: the deployed model. UserPromptSubmit and PostToolUse to `working`; `Notification` split (`permission_prompt` to `blocked`, `idle_prompt` to `done`); `Stop` and `StopFailure` to `done`; `SessionEnd` to `end`.
-- `hooks/codex-hooks.md`: the Codex side. The same per-turn mapping via the Codex hooks system, plus the `SessionEnd` asymmetry (Codex 0.135 has no session-close event, so a closed Codex session ages out by the per-state lifetime: `done` 90 s, `working` 10 min, `blocked` and `error` 8 h).
+- `hooks/codex-hooks.md` maps `PermissionRequest` to `blocked`, `Stop` to `done`, and `SessionEnd` to `end`. Temporary samples can skip `Stop`.
 
 ## Panel UX
 
 `vibesignal watch` renders a live table in a spare terminal pane, one row per active session, blocked rows first:
 
 ```
-  PROJECT          AGENT    STATE        FOR
+  PROJECT          AGENT    STATE        LAST
 * aegis            claude   * blocked    1m12s
 * agent-audit      codex    * blocked    8s
 o iet-paper        claude   o done       3s
-. random           claude   . working    --
+. random           claude   . working    1m12s
 ```
 
 Refresh about once a second. ANSI color, standard library only (no new dependency), works in Windows Terminal and on macOS / Linux. It is a foreground viewer the user starts and stops; the light stays hook-driven.

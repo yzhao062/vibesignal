@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import resolve
+from . import quota, resolve
 
 _RESET = "\033[0m"
 _ANSI = {
@@ -40,7 +40,7 @@ def render(rows: list[dict], now: float, color: bool = True) -> str:
             return text
         return f"{_ANSI.get(state, '')}{text}{_RESET}"
 
-    lines = [f"  {'PROJECT':<16} {'AGENT':<7} {'STATE':<9} FOR"]
+    lines = [f"  {'PROJECT':<16} {'AGENT':<7} {'STATE':<9} LAST"]
     if not rows:
         lines.append("  (no active sessions)")
         return "\n".join(lines)
@@ -49,19 +49,23 @@ def render(rows: list[dict], now: float, color: bool = True) -> str:
         glyph = _GLYPH.get(st, " ")
         project = str(r.get("project") or "?")[:16]
         agent = str(r.get("agent") or "?")[:7]
-        age = "--" if st == "working" else _fmt_age(now - r.get("ts", now))
+        age = _fmt_age(now - r.get("ts", now))
         body = f"{glyph} {project:<16} {agent:<7} {glyph} {st:<7} {age}"
         lines.append(paint(body, st))
     return "\n".join(lines)
 
 
 def watch(interval: float = 1.0, once: bool = False) -> int:
+    meter = quota.Quota()
     try:
         while True:
             rows = resolve.resolve_per_session()
             now = time.time()
             sys.stdout.write("\033[2J\033[H")  # clear screen, home cursor
             sys.stdout.write(render(rows, now) + "\n")
+            footer = quota.read() if once else meter.poll()
+            if footer:
+                sys.stdout.write("\n" + footer + "\n")
             sys.stdout.flush()
             if once:
                 return 0

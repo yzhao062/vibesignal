@@ -22,7 +22,7 @@
 
   /* ---- widget card (faithful to vibesignal/widget.py) ---- */
   .card {
-    width: 300px;
+    width: 324px;
     border-radius: 11px;
     overflow: hidden;
     border: 1px solid #c9ced8;
@@ -48,7 +48,7 @@
   .body { padding: 7px 13px 10px; background: #e9ecf1; }
   .card.alarm .body { background: #fdecec; }
 
-  .row { display: grid; grid-template-columns: 4px 1fr 52px 58px 46px; align-items: center; gap: 9px; padding: 3px 0; }
+  .row { display: grid; grid-template-columns: 4px 1fr 52px 58px 68px; align-items: center; gap: 9px; padding: 3px 0; }
   .bar { width: 4px; height: 15px; border-radius: 2px; }
   .proj { font-size: 13px; color: #272b31; }
   .agent { font-size: 11px; color: #6b7280; }
@@ -64,9 +64,9 @@
       <div class="hdr"><span class="dot">&#9679;</span><span class="ttl">vibesignal</span><span class="cnt">3</span></div>
       <div class="rule"></div>
       <div class="body">
-        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">pyod</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">&mdash;</div></div>
+        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">pyod</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">last 12s</div></div>
         <div class="row"><div class="bar" style="background:#2563eb"></div><div class="proj">iet-paper</div><div class="agent">codex</div><div class="state" style="color:#2563eb">done</div><div class="age">3s</div></div>
-        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">random</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">&mdash;</div></div>
+        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">random</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">last 1m12s</div></div>
       </div>
     </div>
     <div class="cap"><b>calm</b> &middot; agents working, nothing needs you</div>
@@ -80,7 +80,7 @@
         <div class="row"><div class="bar" style="background:#dc2626"></div><div class="proj">aegis</div><div class="agent">claude</div><div class="state" style="color:#dc2626">blocked</div><div class="age">1m12s</div></div>
         <div class="row"><div class="bar" style="background:#dc2626"></div><div class="proj">agent-audit</div><div class="agent">codex</div><div class="state" style="color:#dc2626">blocked</div><div class="age">8s</div></div>
         <div class="row"><div class="bar" style="background:#2563eb"></div><div class="proj">iet-paper</div><div class="agent">claude</div><div class="state" style="color:#2563eb">done</div><div class="age">3s</div></div>
-        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">random</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">&mdash;</div></div>
+        <div class="row"><div class="bar" style="background:#16a34a"></div><div class="proj">random</div><div class="agent">claude</div><div class="state" style="color:#16a34a">working</div><div class="age">last 8s</div></div>
       </div>
     </div>
     <div class="cap"><b style="color:#dc2626">blocked</b> &middot; one session waits &rarr; the panel turns red</div>

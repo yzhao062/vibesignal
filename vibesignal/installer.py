@@ -597,10 +597,8 @@ def agent_hooks_spec(args: list[str], agent: str) -> dict:
     per-agent (verified against the official Codex hooks docs, developers.
     openai.com/codex/hooks): Codex's approval/input event is ``PermissionRequest``
     (Claude uses ``Notification`` with ``permission_prompt`` / ``idle_prompt``
-    matchers), and Codex has no ``StopFailure`` or ``SessionEnd``. A closed Codex
-    session therefore has no session-close hook and ages out by its per-state TTL
-    instead of clearing at once; ``Stop`` still carries the "your move" (done)
-    signal. Both agents share ``UserPromptSubmit`` / ``PostToolUse`` / ``Stop``.
+    matchers). Both agents use Stop for turn completion and SessionEnd for
+    session cleanup. A Codex sample can end without sending Stop.
     """
     def cmd(*tail: str) -> dict:
         return {"type": "command", "command": _hook_command(args, list(tail), agent)}
@@ -621,6 +619,9 @@ def agent_hooks_spec(args: list[str], agent: str) -> dict:
             ],
             "Stop": [
                 {"hooks": [cmd("event", "--agent", agent, "--state", "done", "--quiet")]},
+            ],
+            "SessionEnd": [
+                {"hooks": [cmd("end", "--agent", agent, "--quiet")]},
             ],
         }
 
@@ -764,7 +765,7 @@ def _merge_hooks(settings: dict, spec: dict) -> None:
 
     First strip ALL prior vibesignal handlers across every event -- not just the
     events in the new spec -- so a re-install after the agent's event set changed
-    (e.g. old Codex Notification / SessionEnd entries from before the schema fix)
+    (e.g. old Codex Notification entries from before the schema fix)
     leaves no orphans. Foreign hooks, including a command that shares a matcher
     group with one of ours, are preserved. Then append the fresh block.
     """

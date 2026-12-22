@@ -161,20 +161,22 @@ Aggregate priority across active sessions: `blocked > error > done > working > i
 
 All three read the same state store, so they stay in sync. The widget shows which session is blocked when several agents run at once. The USB light shows the highest-priority state across all sessions.
 
+The widget and watch panel include quota monitoring for Claude Code, Codex, Agy (Gemini), and Grok. Install and sign in to the agents you use. No separate scripts or status line are required. Grok refresh is available on macOS and Linux. Parentheses show time until reset. The @ suffix gives the age of the reading. The widget and live watch panel read local snapshots once a minute. About every five minutes they refresh Agy and Grok through their CLIs and query Claude Code with `/usage` and zero model turns. Claude usage is cached separately under `~/.vibesignal` so the status line can stay off. Codex readings come from recent session logs. Multiple panels share the refresh interval. `watch --once` only reads snapshots.
+
 ### Watch Panel
 
 ```bash
 vibesignal watch
 ```
 
-Live table, one row per active session, blocked rows first:
+Each row shows one active session, with blocked sessions first. LAST measures time since the most recent event. A working session disappears after 10 minutes of silence, even if a tool is still running.
 
 ```
-  PROJECT          AGENT    STATE      FOR
+  PROJECT          AGENT    STATE      LAST
 * aegis            claude   * blocked  1m12s
 * agent-audit      codex    * blocked  8s
 o iet-paper        claude   o done     3s
-. random           claude   . working  --
+. random           claude   . working  1m12s
 ```
 
 Foreground viewer (Ctrl-C to stop), not a daemon. `vibesignal watch --once` renders a single snapshot.
@@ -225,7 +227,7 @@ The state store is agent-agnostic: events carry an `--agent` tag, so one light c
 vibesignal install-hooks --agent codex   # writes ~/.codex/hooks.json, absolute path pinned
 ```
 
-Then trust the new hooks once via `/hooks` in a Codex session and restart it. Codex uses its own hook vocabulary — `PermissionRequest` for the blocked signal (Claude uses `Notification`), and no `SessionEnd`, so a closed Codex session ages out by its TTL rather than clearing at once.
+Then trust the new hooks via `/hooks` in Codex and restart the session. `PermissionRequest` signals a blocked session. `SessionEnd` removes the closing session, including temporary samples that skip `Stop`.
 
 To wire it by hand instead, merge [`hooks/codex-hooks.snippet.json`](hooks/codex-hooks.snippet.json) into `~/.codex/hooks.json` and trust via `/hooks`; the commands use `--quiet` because Codex hook types can parse stdout as JSON. If the hook shell cannot find `vibesignal`, use the absolute interpreter form, e.g. `C:/Users/<you>/miniforge3/envs/py312/python.exe -m vibesignal`. For older Codex (completion-only fallback), run [`hooks/codex-notify.py`](hooks/codex-notify.py) with the Python interpreter that has VibeSignal installed and point `~/.codex/config.toml` at it:
 
@@ -355,3 +357,5 @@ vibesignal/
 ## License
 
 [BSD 2-Clause](LICENSE) © 2026 Yue Zhao
+
+The bundled quota reader in `vibesignal/_agent_quota.py` is adapted from [anywhere-agents](https://github.com/yzhao062/anywhere-agents/blob/b73a75193b8c25bef792ac03ab7356b2b4a6fe03/scripts/agent-quota.py) under the [Apache License 2.0](LICENSE-AGENT-QUOTA).

@@ -1,6 +1,6 @@
 [project]
 name = "vibesignal"
-version = "0.1.2"
+version = "0.2.0"
 description = "Physical status light for coding agents (Claude Code / Codex) via busylight"
 readme = "README.md"
 requires-python = ">=3.11"
