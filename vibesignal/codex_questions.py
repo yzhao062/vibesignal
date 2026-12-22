@@ -51,6 +51,14 @@ class _Rollout:
             kind in _BOUNDARIES or (self.terminal and kind == "task_complete")
         ):
             self.pending.clear()
+        if event["type"] == "event_msg" and kind == "item_completed" and self.terminal and self.pending:
+            message = item["item"]
+            # The TUI dismisses async prompts on ordinary follow-ups. A structured
+            # answer has already been matched by index in the response item.
+            if message["type"] == "UserMessage" and not any(
+                f"<{_REPLY}>" in part.get("text", "") for part in message["content"]
+            ):
+                self.pending = {key: value for key, value in self.pending.items() if value[0] != _ASYNC}
         if event["type"] != "response_item":
             return
         if kind == "message" and item.get("role") == "user":
@@ -96,7 +104,10 @@ class _Rollout:
         return min((ts for _, ts, _ in self.pending.values()), default=None)
 
     def _consume(self, line):
-        if not (self.pending and b"function_call_output" in line) and not any(
+        relevant = self.pending and (
+            b"function_call_output" in line or (self.terminal and b"UserMessage" in line)
+        )
+        if not relevant and not any(
             marker in line for marker in _MARKERS
         ):
             return

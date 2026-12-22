@@ -134,3 +134,28 @@ def test_ide_answer(log):
     ask(log)
     reply(log, "a", 0, "# Context from my IDE setup:\n\n## My request for Codex:\n")
     assert resolve.resolve_color(now=1002)[0] == "working"
+
+
+def completed_message(path, content):
+    emit(path, {"type": "item_completed", "item": {"type": "UserMessage", "content": content}},
+         "event_msg")
+
+
+@pytest.mark.parametrize("origin, expected", [("codex-tui", "working"), ("Codex Desktop", "blocked")])
+def test_ordinary_follow_up(log, origin, expected):
+    emit(log, {"originator": origin}, "session_meta")
+    ask(log)
+    assert resolve.resolve_color(now=1002)[0] == "blocked"
+    completed_message(log, [{"type": "local_image"}, {"type": "text", "text": "see screenshot"}])
+    assert resolve.resolve_color(now=1003)[0] == expected
+
+
+def test_terminal_partial_answer_then_follow_up(log):
+    emit(log, {"originator": "codex-tui"}, "session_meta")
+    ask(log, count=2)
+    reply(log, "a", 0)
+    text = json.loads(log.read_text().splitlines()[-1])["payload"]["content"][0]["text"]
+    completed_message(log, [{"type": "text", "text": text}])
+    assert resolve.resolve_color(now=1002)[0] == "blocked"
+    completed_message(log, [{"type": "text", "text": "continue"}])
+    assert resolve.resolve_color(now=1003)[0] == "working"
