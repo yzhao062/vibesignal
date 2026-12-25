@@ -102,17 +102,18 @@ def resolve_per_session(ttl: float = _LOAD_HORIZON_SECONDS,
         d["session"] for d in records
         if d.get("agent") == "codex" and d.get("state") in (State.WORKING, State.DONE)
         and isinstance(d.get("session"), str) and len(d["session"]) == 36
-    })
+    }, now - BLOCKED_TTL_SECONDS)
     for d in records:
         st = normalize(d.get("state", State.IDLE))
         if st not in COLORS:
             st = State.IDLE
         ts = d.get("ts", 0)
         session = d.get("session")
+        token = None
         if (st in (State.WORKING, State.DONE) and d.get("agent") == "codex"
-                and isinstance(session, str) and session in pending
-                and not _expired(State.BLOCKED, pending[session], now)):
-            st, ts = State.BLOCKED, pending[session]
+                and isinstance(session, str) and session in pending):
+            st = State.BLOCKED
+            ts, token = pending[session]
         if _expired(st, ts, now):
             continue
         rows.append({
@@ -124,6 +125,8 @@ def resolve_per_session(ttl: float = _LOAD_HORIZON_SECONDS,
             "color": COLORS[st],
             "ts": ts,
         })
+        if token:
+            rows[-1]["question_token"] = token
     # Highest priority first (blocked at top); within a state, oldest first.
     rows.sort(key=lambda r: (-PRIORITY.index(r["state"]), r["ts"]))
     return rows

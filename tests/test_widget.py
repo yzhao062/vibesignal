@@ -406,3 +406,37 @@ def test_widget_fold_click_and_quota_colors(monkeypatch):
         assert w._cells[1].cget("text") == "▸ p ×2"
     finally:
         w.root.destroy()
+
+
+def test_dismiss_question_click(monkeypatch):
+    tk = pytest.importorskip("tkinter")
+    row = dict(agent="codex", project="demo", session="s", state="blocked", ts=1000)
+    rows = [dict(row, question_token="only-this"), dict(row, session="s2", question_token="next"),
+            dict(row, session="permission")]
+    dismissed = []
+    monkeypatch.setattr(widget.resolve, "resolve_per_session", lambda: rows[len(dismissed):])
+    monkeypatch.setattr(widget.codex_questions, "dismiss", dismissed.append)
+    monkeypatch.setattr(widget.quota.Quota, "poll", lambda self: "")
+    try:
+        w = widget.Widget(interval_ms=10_000)
+    except tk.TclError as exc:
+        pytest.skip(f"no Tk display: {exc}")
+    try:
+        w.root.update()
+        from unittest.mock import Mock
+        menu = Mock()
+        monkeypatch.setattr(tk, "Menu", lambda *args, **kwargs: menu)
+        for _ in range(2):
+            action = next(c for c in w._cells if "text" in c.keys() and c.cget("text") == "blocked ×")
+            action.event_generate("<Button-1>", x=2, y=2)
+            w.root.update()
+        assert dismissed == ["only-this"]
+        w._dismissed_at = float("-inf")
+        action.event_generate("<Control-Button-1>" if sys.platform == "darwin" else "<Button-3>")
+        assert dismissed == ["only-this"]
+        menu.add_command.call_args_list[0].kwargs["command"]()
+        assert dismissed == ["only-this", "next"]
+        assert [c.cget("text") for c in w._cells if "text" in c.keys()
+                and c.cget("text").startswith("blocked")] == ["blocked"]
+    finally:
+        w.root.destroy()

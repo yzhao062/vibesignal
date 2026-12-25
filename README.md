@@ -187,7 +187,7 @@ Foreground viewer (Ctrl-C to stop), not a daemon. `vibesignal watch --once` rend
 
 ### Floating Widget
 
-Cross-platform Tk panel, always-on-top, draggable by the header. Right-click to quit; on macOS, `Control`-click also opens the Quit menu.
+Cross-platform Tk panel, always-on-top, draggable by the header. Right-click a row to dismiss a question alert or quit the panel. On macOS, `Control`-click also opens this menu.
 
 The panel re-asserts its always-on-top level on every refresh, because macOS drops a borderless window behind other apps when they activate. Install the `macos` extra (`pip install 'vibesignal[macos]'`) for the sturdier native path: it pins the window to a floating level and lets it follow you across Spaces, and it also gives the accurate Dock-aware placement.
 
@@ -233,7 +233,9 @@ vibesignal install-hooks --agent codex   # writes ~/.codex/hooks.json, absolute 
 
 Then trust the new hooks via `/hooks` in Codex and restart the session. `PermissionRequest` signals a blocked session. `SessionEnd` removes the closing session, including temporary samples that skip `Stop`.
 
-While Codex waits for a reply to a structured question, the widget and `watch` show red `blocked` until you answer the last question, cancel the turn, or start another turn. Codex Terminal clears unanswered questions at turn end. Desktop questions can stay red after the turn for up to eight hours. Skipping a question without a log event can leave the alert visible. They check local rollout logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`) for sessions registered by the hooks. Each process starts with the last 32 MiB of each log. Older questions can be missed on panel restart or on a fresh USB hook invocation. Ordinary chat text does not trigger this alert.
+While Codex waits for a reply to a structured question, the widget and `watch` show red `blocked` until you answer the last question, cancel the turn, or start another turn. Codex Terminal clears unanswered questions at turn end. Desktop questions can stay red after the turn for up to eight hours. If Codex skips a question without logging it, click `blocked ×` in the widget or right-click the row and choose **Dismiss oldest question alert**. This clears one alert locally. It never sends an answer or grants permission. The USB light updates on the next hook event.
+
+The widget and `watch` check local rollout logs under `$CODEX_HOME/sessions` (default `~/.codex/sessions`) for sessions registered by the hooks. Each process starts with the last 32 MiB of each log. Older questions can be missed on panel restart or on a fresh USB hook invocation. Ordinary chat text does not trigger this alert.
 
 To wire it by hand instead, merge [`hooks/codex-hooks.snippet.json`](hooks/codex-hooks.snippet.json) into `~/.codex/hooks.json` and trust via `/hooks`; the commands use `--quiet` because Codex hook types can parse stdout as JSON. If the hook shell cannot find `vibesignal`, use the absolute interpreter form, e.g. `C:/Users/<you>/miniforge3/envs/py312/python.exe -m vibesignal`. For older Codex (completion-only fallback), run [`hooks/codex-notify.py`](hooks/codex-notify.py) with the Python interpreter that has VibeSignal installed and point `~/.codex/config.toml` at it:
 

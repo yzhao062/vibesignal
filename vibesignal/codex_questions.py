@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from datetime import datetime
 from pathlib import Path
+
+from . import lock, store
 
 _ASYNC = "request_user_input_async"
 _SYNC = "request_user_input"
@@ -101,7 +104,20 @@ class _Rollout:
                     break
                 self.offset += len(line)
                 self._consume(line)
-        return min((ts for _, ts, _ in self.pending.values()), default=None)
+
+    def oldest(self, session, dismissed, cutoff):
+        candidates = []
+        for key, (tool, ts, remaining) in self.pending.items():
+            if ts < cutoff:
+                continue
+            if tool == _SYNC:
+                candidates.append((ts, None))
+                continue
+            for index in sorted(remaining):
+                token = hashlib.sha256(json.dumps([session, key, index]).encode()).hexdigest()
+                if token not in dismissed:
+                    candidates.append((ts, token))
+        return min(candidates, key=lambda pair: pair[0], default=None)
 
     def _consume(self, line):
         relevant = self.pending and (
@@ -142,19 +158,36 @@ def _session_paths(root: Path, sessions: set[str]) -> dict[str, Path]:
     return found
 
 
-def pending_since(sessions: set[str]) -> dict[str, float]:
+def _dismissed():
+    try:
+        data = json.loads((store.base_dir() / "dismissed_questions.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def dismiss(token: str):
+    """Acknowledge only this question locally, even across widget restarts."""
+    with lock.file_lock(store.lock_path()):
+        recent = [t for t in _dismissed() if t != token][-255:] + [token]
+        store._atomic_write(store.base_dir() / "dismissed_questions.json", json.dumps(recent))
+
+
+def pending_since(sessions: set[str], cutoff: float) -> dict[str, tuple[float, str | None]]:
     root = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
     result = {}
     paths = _session_paths(root, sessions)
     for stale in _trackers.keys() - set(paths.values()):
         del _trackers[stale]
+    dismissed = _dismissed() if paths else []
     for session, path in paths.items():
         try:
             if path not in _trackers:
                 _trackers[path] = _Rollout()
-            ts = _trackers[path].read(path)
+            _trackers[path].read(path)
+            question = _trackers[path].oldest(session, dismissed, cutoff)
         except OSError:
             continue
-        if ts is not None:
-            result[session] = ts
+        if question is not None:
+            result[session] = question
     return result

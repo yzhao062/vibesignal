@@ -159,3 +159,40 @@ def test_terminal_partial_answer_then_follow_up(log):
     assert resolve.resolve_color(now=1002)[0] == "blocked"
     completed_message(log, [{"type": "text", "text": "continue"}])
     assert resolve.resolve_color(now=1003)[0] == "working"
+
+
+def test_dismiss_only_one_skipped_question(log):
+    ask(log, count=2)
+    first = resolve.resolve_per_session(now=1002)[0]["question_token"]
+    codex_questions.dismiss(first)
+    codex_questions._trackers.clear()
+    second = resolve.resolve_per_session(now=1003)[0]
+    assert second["state"] == "blocked"
+    assert second["question_token"] != first
+    codex_questions.dismiss(second["question_token"])
+    assert resolve.resolve_color(now=1004)[0] == "working"
+    ask(log, "new")
+    assert resolve.resolve_color(now=1005)[0] == "blocked"
+    store.record("codex", SESSION, "blocked", now=1006)
+    row = resolve.resolve_per_session(now=1007)[0]
+    assert row["state"] == "blocked" and "question_token" not in row
+
+
+def test_sync_question_cannot_be_dismissed(log):
+    ask(log, tool="request_user_input")
+    row = resolve.resolve_per_session(now=1002)[0]
+    assert row["state"] == "blocked" and "question_token" not in row
+
+
+def test_expired_question_does_not_hide_new_alert(log):
+    ask(log)
+    ask(log, "fresh")
+    lines = log.read_text().splitlines()
+    item = json.loads(lines[1])
+    item["timestamp"] = "1970-01-01T10:00:00Z"
+    log.write_text(lines[0] + "\n" + json.dumps(item) + "\n")
+    store.record("codex", SESSION, "working", now=36000)
+    row = resolve.resolve_per_session(now=36001)[0]
+    assert row["state"] == "blocked" and row["ts"] == 36000
+    codex_questions.dismiss(row["question_token"])
+    assert resolve.resolve_color(now=36002)[0] == "working"

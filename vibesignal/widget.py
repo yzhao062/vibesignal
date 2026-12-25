@@ -21,7 +21,7 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import quota, resolve
+from . import codex_questions, quota, resolve
 from .panel import _fmt_age
 
 
@@ -200,11 +200,28 @@ class Widget:
         self._expanded = set()
         self._layout = None
         self._dragged = False
+        self._dismissed_at = float("-inf")
         self._tick()
         self.root.after(60, self._reposition)
 
+    def _click_dismiss(self, event):
+        # The first click can move another question under the pointer.
+        if time.monotonic() - self._dismissed_at < 0.5:
+            return
+        self._dismiss_question(event.widget.question_token)
+        self._dismissed_at = time.monotonic()
+
+    def _dismiss_question(self, token):
+        codex_questions.dismiss(token)
+        self._render(resolve.resolve_per_session())
+
     def _menu(self, event):
         m = tk.Menu(self.root, tearoff=0)
+        token = getattr(event.widget, "question_token", None)
+        if token:
+            m.add_command(label="Dismiss oldest question alert",
+                          command=lambda: self._dismiss_question(token))
+            m.add_separator()
         m.add_command(label="Quit panel", command=self.root.destroy)
         try:
             m.tk_popup(event.x_root, event.y_root)
@@ -443,6 +460,13 @@ class Widget:
                     for cell in cells:
                         cell.configure(cursor="hand2")
                         cell.bind("<Button-1>", lambda event, k=group: self._toggle(event, k, rows))
+                if r.get("question_token"):
+                    for cell in cells:
+                        cell.question_token = r["question_token"]
+                    cells[3].configure(text="blocked ×", cursor="hand2")
+                    cells[3].bind("<Button-1>", self._click_dismiss)
+                    if sys.platform == "darwin":
+                        cells[3].bind("<Control-Button-1>", lambda e: self._menu(e) or "break")
                 self._cells.extend(cells)
 
         reading = self._meter.poll()
